@@ -79,7 +79,7 @@ Vérification :
     grade = 14.4 dans la réponse, et l'email reçu dans Mailpit affiche 14.4/20.
     Pour une même soumission en retard, la correction, le relevé et l'export donnent la même note
 
-## Bilan
+## Bilan C1 :
 - Fichiers modifiés
   - `SubmissionController.java` : `get()` et `grade()` utilisent la note pénalisée
   - `GradeReport.java` :  le relevé utilise la note pénalisée
@@ -88,3 +88,98 @@ Vérification :
 - Ce que l'IA a bien fait : méthode penalizedGrade correcte, remplacements limités au calcul
 - Ce que j'ai corrigé : méthodes en private static, et rawPoints remis en double dans get()
 - Ce que j'ai vérifié moi-même : calcul à la main, git diff, relevé, CSV, correction et email
+
+## Changement C2 : Notification par SMS
+
+### Échange 1 — 13:57 26/11
+
+Demande :
+
+    Nouvelle instruction : Avant, quand un enseignant note une soumission, 
+    l'étudiant reçoit un email. Il faut maintenant qu'il reçoive aussi un SMS simulé, 
+    un simple message dans les logs comme ceci : 
+    « [SMS] <numéro> : Votre note pour « <exercice> » est disponible : 14,4/20. »
+    Si le SMS échoue, la note doit rester publiée et l'API doit répondre normalement : 
+    le problème doit juste apparaître dans les logs. Si l'étudiant n'a pas de numéro, 
+    on n'envoie rien.
+    Ne pas réorganiser le code, modifie seulement les fichiers existants, sans
+    toucher au reste.
+
+Proposition :
+
+    un try/catch avec le System.out.println du SMS directement dans grade()
+
+Décision : `refusé`
+
+Pourquoi : 
+
+    critères 1 et 2 remplis, mais pas le 3 : 
+    changer de fournisseur obligerait à modifier la méthode de notation.
+
+Vérification : 
+    
+    relecture du code et des critères demandés.
+
+### Échange 2 — 14:03 26/11
+
+Demande :
+
+    Voici les 3 critères à compléter:
+        - L'étudiant reçoit l'email, comme avant, et le SMS simulé.
+        - Si l'envoi du SMS échoue, la note reste publiée.
+        - Changer de fournisseur SMS plus tard ne doit pas obliger à modifier le code de la notation.
+    Le 3e critère n'est pas rempli.
+    Propose une interface SmsSender avec une méthode send() qui affiche le message dans les logs. 
+    Dans SubmissionController.grade(), appelle SmsSender.send() après l'envoi de l'email.
+
+Proposition : 
+
+    une interface SmsSender avec la méthode send(), une implémentation LoggingSmsSender
+    qui fait le System.out.println, injectée dans SubmissionController, et un
+    try/catch dans grade() autour de l'appel pour gérer l'échec de l'envoi ; sans numéro,
+    rien n'est envoyé.
+
+Décision : `gardé`
+
+Pourquoi : 
+
+    critères 1 et 2 remplis, et le 3 est maintenant respecté : 
+    le fournisseur SMS peut être changé sans toucher à la notation.
+
+Limite :
+
+    L'interface SmsSender et LoggingSmsSender sont dans SubmissionController.java, car le
+    module interdit de réorganiser le code donc pas de nouveaux fichiers. 
+    Ce fichier cumule donc plusieurs responsabilités, ce qui le rend plus difficile
+    à maintenir, même s'il fonctionne.
+
+Vérification : 
+
+    relecture du code et des critères demandés + test :
+        - Cas normal : PUT /submissions/2/grade (16 points, 1 jour de retard) : la console affiche
+        « [SMS] +261 34 00 000 02 : Votre note pour « Tri à bulles » est disponible : 14,4/20. » 
+        et l'email est dans Mailpit.
+
+        - Panne simulée avec [
+            curl -i -X PUT http://localhost:8080/submissions/5/grade \
+                -H "Content-Type: application/json" \ 
+                -d '{"points": 15, "feedback": "panne"}'
+        ]: j'ai remplacé le bloc de le corps de LoggingSmsSender.send() par une RuntimeException.
+        Le message reçu : [SMS] Échec de l'envoi à +261 34 00 000 06 : Panne de SMS simulée
+        Ce que la note est devenue : {
+            ...
+            "feedback":"panne",
+            "late":false,
+            "grade":15.0,
+            ...
+        }
+        La note reste donc publiée malgré la panne du SMS.
+
+### Bilan C2 :
+- Fichiers modifiés :
+    - `SubmissionController.java` : grade() envoie un SMS simulé après l'email via l'interface SmsSender 
+  (implémentation LoggingSmsSender), avec try/catch pour l'échec de l'envoi
+- Ce que l'IA a bien fait : l'interface SmsSender avec l'implémentation LoggingSmsSender,
+  et le try/catch dans grade()
+- Ce que j'ai corrigé : la première version mettait l'envoi directement dans grade() et ne
+  respectait pas le critère 3. J'ai demandé à l'IA d'ajouter une interface pour séparer.

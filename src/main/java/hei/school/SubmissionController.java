@@ -15,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,6 +31,9 @@ public class SubmissionController {
 
     @Autowired
     private JavaMailSender mailSender;
+
+    @Autowired
+    private SmsSender smsSender;
 
     private static BigDecimal penalizedGrade(
             BigDecimal raw, BigDecimal max, LocalDate deadline, LocalDate submittedDay) {
@@ -172,6 +176,15 @@ public class SubmissionController {
         mailSender.send(message);
         System.out.println("Email de note envoyé à " + row.get("email"));
 
+        String phone = (String) row.get("phone");
+        if (phone != null && !phone.isBlank()) {
+            try {
+                smsSender.send(phone, title, grade);
+            } catch (RuntimeException e) {
+                System.err.println("[SMS] Échec de l'envoi à " + phone + " : " + e.getMessage());
+            }
+        }
+
         Map<String, Object> result = new HashMap<>();
         result.put("id", id);
         result.put("rawPoints", points);
@@ -180,5 +193,19 @@ public class SubmissionController {
         result.put("late", late);
         result.put("feedback", feedback);
         return ResponseEntity.ok(result);
+    }
+}
+
+interface SmsSender {
+    void send(String phone, String exercise, BigDecimal grade);
+}
+
+@Component
+class LoggingSmsSender implements SmsSender {
+    @Override
+    public void send(String phone, String exercise, BigDecimal grade) {
+        System.out.println("[SMS] " + phone + " : Votre note pour « " + exercise
+                + " » est disponible : " + grade.toPlainString().replace('.', ',') + "/20.");
+//        throw new RuntimeException("Panne de SMS simulée"); pour simuler la panne de SMS
     }
 }
