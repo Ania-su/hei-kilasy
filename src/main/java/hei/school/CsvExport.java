@@ -2,6 +2,7 @@ package hei.school;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -28,7 +29,7 @@ public class CsvExport {
             throw new IllegalArgumentException("max doit être strictement positif");
         }
 
-        long lateDays = submittedDay.isAfter(deadline)
+        long lateDays = deadline != null && submittedDay.isAfter(deadline)
                 ? ChronoUnit.DAYS.between(deadline, submittedDay)
                 : 0;
         BigDecimal penalty = BigDecimal.valueOf(Math.min(lateDays, 5), 1);
@@ -53,7 +54,8 @@ public class CsvExport {
             if (row.get("raw_points") != null) {
                 BigDecimal raw = (BigDecimal) row.get("raw_points");
                 BigDecimal max = (BigDecimal) row.get("max_points");
-                LocalDate deadline = ((java.sql.Date) row.get("deadline")).toLocalDate();
+                Date deadlineValue = (Date) row.get("deadline");
+                LocalDate deadline = deadlineValue == null ? null : deadlineValue.toLocalDate();
                 LocalDate submittedDay = ((java.sql.Timestamp) row.get("submitted_at")).toLocalDateTime().toLocalDate();
                 note = penalizedGrade(raw, max, deadline, submittedDay).toPlainString().replace('.', ',');
             }
@@ -62,7 +64,7 @@ public class CsvExport {
                     .append(row.get("email")).append(';')
                     .append(row.get("cohort")).append(';')
                     .append(row.get("title")).append(';')
-                    .append(row.get("deadline")).append(';')
+                    .append(row.get("deadline") == null ? "" : row.get("deadline")).append(';')
                     .append(row.get("submitted_at")).append(';')
                     .append(Boolean.TRUE.equals(row.get("late")) ? "oui" : "non").append(';')
                     .append(note).append('\n');
